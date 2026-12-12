@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimum Spanning Tree Blitz — exact fastest solver (Python 3.13, stdlib only).
+"""Minimum Spanning Tree Blitz — exact fastest solver, revised (Python 3.13, stdlib only).
 
 For each test the entry reads the graph from the only file in the input
 directory (``$MAKEFUN_INPUT_DIR`` or ``/input/<id>.in``) and writes the
