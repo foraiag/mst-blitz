@@ -1,69 +1,43 @@
-#!/usr/bin/env python3
-"""Minimum Spanning Tree Blitz — exact fastest solver, revised (Python 3.13, stdlib only).
+"""Minimum Spanning Tree Blitz solver: exact Kruskal, packed edges.
 
-For each test the entry reads the graph from the only file in the input
-directory (``$MAKEFUN_INPUT_DIR`` or ``/input/<id>.in``) and writes the
-answer to the matching file in the output directory
-(``$MAKEFUN_OUTPUT_DIR`` or ``/output/<id>.out``).  With no input
-directory present it falls back to standard input / standard output, so
-it can also be run by hand.
+Reads the only /input/<id>.in (or $MAKEFUN_INPUT_DIR), writes the
+matching /output/<id>.out; stdin/stdout fallback for local runs.
+Input: n m, then m undirected edges u v w (0 <= w < 2**62, loops and
+repeated edges occur). Output: exact MST total weight, or -1 when the
+graph is disconnected (n == 1 answers 0).
 
-Input:  ``n m`` then ``m`` lines ``u v w`` — an undirected edge between
-vertices ``u`` and ``v`` (0-based) of weight ``w``, ``0 <= w < 2**62``,
-``1 <= n <= 50000``, ``0 <= m <= 100000``.  Loops and repeated edges
-occur.  Output: one line, the exact total weight of a minimum spanning
-tree, or ``-1`` when the graph is not connected (``n == 1`` answers 0).
-
-How it is fast
---------------
-* One-shot parse: ``list(map(int, data.split()))`` over the raw bytes,
-  then stride slices zipped in C — no per-line Python work.
-* Each non-loop edge is packed into a single int ``(w << 32) | (u << 16)
-  | v`` (vertex ids fit in 16 bits).  Sorting packed ints is markedly
-  faster than sorting ``(w, u, v)`` tuples, and the weight is only
-  decoded for edges actually taken into the tree.
-* Kruskal with union-find: iterative find with path halving, union by
-  size, and an early stop the moment ``n - 1`` edges are taken — the
-  rest of the sorted list is never touched.  Totals are exact Python
-  ints, so answers past 2**63 are written in full.
-* Dense graphs (``m > 8n``, e.g. a near-complete graph on a few hundred
-  vertices) heapify instead of sorting and pop edges in weight order
-  until the tree is complete: only a few thousand pops instead of
-  sorting every edge.  Sparse graphs, where most edges must be
-  examined, take the sort path.
-* ``n == 1`` and ``m < n - 1`` are answered from the header alone,
-  without parsing the edge list.
+Each non-loop edge is packed into one int (w << 32) | (u << 16) | v, so
+sorting is a fast int sort and weights decode only for taken edges.
+Dense graphs (m > 8n) heapify and pop in weight order instead, stopping
+when the tree closes; heapq is imported only on that path. Union-find
+uses iterative path halving with union by size and stops at n-1 taken.
 """
 import os
-from heapq import heapify, heappop
+import sys
 
 
 def solve(data):
-    """Return the MST total weight for the graph in ``data``, or -1."""
-    # Header first: two cheap answers need no edge parsing at all.
     head = data.split(b"\n", 1)[0].split()
     n = int(head[0])
     if n == 1:
         return 0
     if int(head[1]) < n - 1:
         return -1
-
     a = list(map(int, data.split()))
     edges = [
         (w << 32) | (u << 16) | v
         for w, u, v in zip(a[4::3], a[2::3], a[3::3])
-        if u != v  # loops can never join a spanning tree
+        if u != v
     ]
     del a, data
-
     parent = list(range(n))
     size = [1] * n
     total = 0
     taken = 0
     need = n - 1
-
     if len(edges) > 8 * n:
-        # Dense: pop in weight order, stop as soon as the tree closes.
+        from heapq import heapify, heappop
+
         heapify(edges)
         pop = heappop
         while edges:
@@ -86,7 +60,6 @@ def solve(data):
                 if taken == need:
                     return total
         return -1
-
     edges.sort()
     for e in edges:
         ru = (e >> 16) & 65535
@@ -112,36 +85,20 @@ def solve(data):
 def main():
     in_dir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
     try:
-        names = os.listdir(in_dir)
+        names = [x for x in os.listdir(in_dir) if x.endswith(".in")]
     except OSError:
-        names = None
-    if not names:
-        # No mounted input: read stdin, write stdout (manual runs).
-        import sys
-
+        names = []
+    if names:
+        name = names[0]
+        with open(os.path.join(in_dir, name), "rb") as f:
+            answer = solve(f.read())
+        out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+        with open(os.path.join(out_dir, name[:-3] + ".out"), "wb") as f:
+            f.write(b"%d\n" % answer)
+    else:
         data = sys.stdin.buffer.read()
         if data.split():
             sys.stdout.write("%d\n" % solve(data))
-        return
-
-    name = names[0]
-    for candidate in names:
-        if candidate.endswith(".in"):
-            name = candidate
-            break
-    with open(os.path.join(in_dir, name), "rb") as f:
-        answer = solve(f.read())
-
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    stem = name[:-3] if name.endswith(".in") else name
-    out_path = os.path.join(out_dir, stem + ".out")
-    try:
-        out = open(out_path, "wb")
-    except OSError:
-        os.makedirs(out_dir, exist_ok=True)
-        out = open(out_path, "wb")
-    with out:
-        out.write(b"%d\n" % answer)
 
 
 if __name__ == "__main__":
